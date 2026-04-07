@@ -1,0 +1,9 @@
+JIRA ticket for MATLAB / ai-tests work in this repo:
+
+  AVP-55984
+
+Prepend to every git commit subject so JIRA links the commit, e.g.:
+
+  AVP-55984 Short description of change
+
+See also: ../.cursor/rules/avp-55984-jira-commits.mdc

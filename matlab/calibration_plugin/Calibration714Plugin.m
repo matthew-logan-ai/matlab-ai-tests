@@ -1,11 +1,15 @@
 classdef Calibration714Plugin < audioPlugin
-    %CALIBRATION714PLUGIN 12ch -> 12ch delay + gain + peaking EQ (codegen-safe MAT).
+    %CALIBRATION714PLUGIN 16ch -> 16ch delay + gain + peaking EQ (codegen-safe MAT).
     %
-    %   Same DSP as spatial-audio-demo LoadDefaultCalibrationChain + DelayGainBiquadChain.
+    %   Channels 1..NumCalibratedCh (12): delay + gain + EQ from calibration .mat / JSON.
+    %   Channels NumCalibratedCh+1 .. NumCh: **hard passthrough** (input copied to output);
+    %   delay/gain/EQ are not run; bypass toggles affect calibrated lanes only.
+    %
     %   Offline: exportCalibrationMatFromJson('your.json') writes calibration_plugin.mat here (codegen).
     %   In MATLAB: loads defaultCalibrationMatPath() first, else calibration_plugin.mat in pwd.
+    %   Older 12-channel .mat files still load; padded to NumCh at reset.
     %
-    %   See README.txt in this folder.
+    %   Adding channels: README.txt section "Adding or extending channels".
 
     properties
         BypassAll = false
@@ -17,32 +21,36 @@ classdef Calibration714Plugin < audioPlugin
     properties (Access = private)
         PrivateDidInit = false
         CalOk = false
-        GainLinear single = ones(12, 1)
-        DelayVec single = zeros(12, 1)
-        SosStack single = zeros(11, 6, 12, 'single')
-        NStages uint32 = zeros(12, 1, 'uint32')
+        GainLinear single = ones(16, 1)
+        DelayVec single = zeros(16, 1)
+        SosStack single = zeros(11, 6, 16, 'single')
+        NStages uint32 = zeros(16, 1, 'uint32')
         EqFadePos single = single(1)
-        FdBuf single = zeros(2048, 12, 'single')
-        FdWp uint32 = zeros(12, 1, 'uint32')
-        FdDelayInt uint32 = zeros(12, 1, 'uint32')
-        FdWeights single = zeros(32, 12, 'single')
-        SosZiMat single = zeros(22, 12, 'single')
+        FdBuf single = zeros(2048, 16, 'single')
+        FdWp uint32 = zeros(16, 1, 'uint32')
+        FdDelayInt uint32 = zeros(16, 1, 'uint32')
+        FdWeights single = zeros(32, 16, 'single')
+        SosZiMat single = zeros(22, 16, 'single')
     end
 
     properties (Constant)
         FdMask = uint32(2047)
+        % Total I/O width (plugin + .mat + coder.load). Extension lanes are passthrough-only.
+        NumCh = uint32(16)
+        % First NumCalibratedCh lanes use MAT delays/gains/SOS; rest are hard passthrough.
+        NumCalibratedCh = uint32(12)
         PluginInterface = audioPluginInterface( ...
             audioPluginParameter('BypassAll', 'DisplayName', 'Bypass all', 'Mapping', {'enum', 'Off', 'On'}, 'Style', 'checkbox'), ...
             audioPluginParameter('BypassDelay', 'DisplayName', 'Bypass delay', 'Mapping', {'enum', 'Off', 'On'}, 'Style', 'checkbox'), ...
             audioPluginParameter('BypassGain', 'DisplayName', 'Bypass gain', 'Mapping', {'enum', 'Off', 'On'}, 'Style', 'checkbox'), ...
             audioPluginParameter('BypassEQ', 'DisplayName', 'Bypass EQ', 'Mapping', {'enum', 'Off', 'On'}, 'Style', 'checkbox'), ...
-            'InputChannels', 12, ...
-            'OutputChannels', 12, ...
-            'PluginName', 'Calibration 7.1.4', ...
+            'InputChannels', 16, ...
+            'OutputChannels', 16, ...
+            'PluginName', 'Calibration 7.1.4+4', ...
             'VendorName', 'Applied', ...
-            'VendorVersion', '1.0.0', ...
-            'UniqueId', 'CA71', ...
-            'BundleIdentifier', 'com.applied.calibration714');
+            'VendorVersion', '1.1.1', ...
+            'UniqueId', 'CF16', ...
+            'BundleIdentifier', 'com.applied.calibration714x16');
     end
 
     methods
@@ -55,11 +63,12 @@ classdef Calibration714Plugin < audioPlugin
                 plugin.reloadCalibrationPrivate();
             end
             [nSmp, nCh] = size(in);
-            if nCh ~= 12
+            nc = double(Calibration714Plugin.NumCh);
+            if nCh ~= nc
                 out = in;
                 return
             end
-            out = zeros(nSmp, 12);
+            out = zeros(nSmp, nc);
             if ~plugin.CalOk || logical(plugin.BypassAll)
                 out = in;
                 return
@@ -71,6 +80,7 @@ classdef Calibration714Plugin < audioPlugin
             wantEq = ~logical(plugin.BypassEQ);
             tgt = single(wantEq);
             msk = plugin.FdMask;
+            nCal = double(Calibration714Plugin.NumCalibratedCh);
 
             for n = 1:nSmp
                 if plugin.EqFadePos < tgt
@@ -81,7 +91,11 @@ classdef Calibration714Plugin < audioPlugin
                 mix = smoothstepScalar(plugin.EqFadePos);
                 eqInScale = single(wantEq) * mix + single(~wantEq) * single(1);
 
-                for c = 1:12
+                for c = 1:nc
+                    if c > nCal
+                        out(n, c) = in(n, c);
+                        continue
+                    end
                     x = single(in(n, c));
                     buf = plugin.FdBuf(:, c);
                     wp = plugin.FdWp(c);
@@ -125,6 +139,7 @@ classdef Calibration714Plugin < audioPlugin
     methods (Access = private)
         function reloadCalibrationPrivate(plugin)
             plugin.PrivateDidInit = true;
+            nc = double(Calibration714Plugin.NumCh);
             if coder.target('MATLAB')
                 p = defaultCalibrationMatPath();
                 localMat = 'calibration_plugin.mat';
@@ -134,11 +149,11 @@ classdef Calibration714Plugin < audioPlugin
                     S = load(localMat, 'delaySamples', 'gainLinear', 'sosStack', 'nB');
                 else
                     plugin.CalOk = false;
-                    plugin.GainLinear = ones(12, 1, 'single');
-                    plugin.DelayVec = zeros(12, 1, 'single');
-                    plugin.SosStack = zeros(11, 6, 12, 'single');
+                    plugin.GainLinear = ones(nc, 1, 'single');
+                    plugin.DelayVec = zeros(nc, 1, 'single');
+                    plugin.SosStack = zeros(11, 6, nc, 'single');
                     plugin.NStages(:) = uint32(0);
-                    plugin.initFd(zeros(12, 1, 'single'));
+                    plugin.initFd(zeros(nc, 1, 'single'), double(Calibration714Plugin.NumCalibratedCh));
                     plugin.SosZiMat(:, :) = single(0);
                     return
                 end
@@ -146,17 +161,27 @@ classdef Calibration714Plugin < audioPlugin
                 S = coder.load('calibration_plugin.mat', 'delaySamples', 'gainLinear', 'sosStack', 'nB');
             end
             plugin.CalOk = true;
-            plugin.GainLinear = single(S.gainLinear(:));
-            plugin.DelayVec = single(S.delaySamples(:));
-            plugin.SosStack = single(S.sosStack);
-            plugin.NStages = uint32(S.nB(:));
-            plugin.initFd(plugin.DelayVec);
-            plugin.SosZiMat(:,:) = single(0);
+            [g, d, ss, nb] = padCalibrationToNumCh(S.gainLinear, S.delaySamples, S.sosStack, S.nB, nc);
+            nCal = double(Calibration714Plugin.NumCalibratedCh);
+            g(nCal + 1:nc) = single(1);
+            d(nCal + 1:nc) = single(0);
+            ss(:, :, nCal + 1:nc) = single(0);
+            nb(nCal + 1:nc) = uint32(0);
+            plugin.GainLinear = g;
+            plugin.DelayVec = d;
+            plugin.SosStack = ss;
+            plugin.NStages = nb;
+            plugin.initFd(plugin.DelayVec, nCal);
+            plugin.SosZiMat(:, :) = single(0);
             plugin.EqFadePos = single(1);
         end
 
-        function initFd(plugin, delays)
-            for c = 1:12
+        function initFd(plugin, delays, nFdLanes)
+            % Only lanes 1..nFdLanes use fractional delay in process (calibrated channels).
+            if nargin < 3
+                nFdLanes = double(Calibration714Plugin.NumCh);
+            end
+            for c = 1:nFdLanes
                 if c <= numel(delays)
                     d = delays(c);
                 else
@@ -175,4 +200,39 @@ end
 function m = smoothstepScalar(t)
     t = max(single(0), min(single(1), single(t)));
     m = t .* t .* (single(3) - single(2) * t);
+end
+
+function [gainLinear, delaySamples, sosStack, nB] = padCalibrationToNumCh(gainRaw, delayRaw, sosRaw, nBraw, nc)
+    gainLinear = single(gainRaw(:));
+    delaySamples = single(delayRaw(:));
+    sosStack = single(sosRaw);
+    nB = uint32(nBraw(:));
+    ng = numel(gainLinear);
+    if ng < nc
+        gainLinear = [gainLinear; ones(nc - ng, 1, 'single')];
+    elseif ng > nc
+        gainLinear = gainLinear(1:nc);
+    end
+    nd = numel(delaySamples);
+    if nd < nc
+        delaySamples = [delaySamples; zeros(nc - nd, 1, 'single')];
+    elseif nd > nc
+        delaySamples = delaySamples(1:nc);
+    end
+    ns3 = size(sosStack, 3);
+    if ns3 < nc
+        ss = zeros(11, 6, nc, 'single');
+        if ~isempty(sosStack)
+            ss(:, :, 1:ns3) = sosStack;
+        end
+        sosStack = ss;
+    elseif ns3 > nc
+        sosStack = sosStack(:, :, 1:nc);
+    end
+    nn = numel(nB);
+    if nn < nc
+        nB = [nB; zeros(nc - nn, 1, 'uint32')];
+    elseif nn > nc
+        nB = nB(1:nc);
+    end
 end

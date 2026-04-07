@@ -6,7 +6,7 @@ This folder holds **MATLAB Audio Toolbox** `audioPlugin` projects used alongside
 
 | Folder | Plugin | Role |
 |--------|--------|------|
-| [`calibration_plugin/`](calibration_plugin/) | `Calibration714Plugin` | 12 in → 12 out: per-channel **fractional delay**, **gain**, then **peaking EQ** (SOS cascade), matching the demo’s calibration chain conceptually (`LoadDefaultCalibrationChain` + `DelayGainBiquadChain` / fractional delay + biquads). |
+| [`calibration_plugin/`](calibration_plugin/) | `Calibration714Plugin` | **16 in → 16 out:** channels 1–12 get **delay → gain → peaking EQ** from JSON/.mat; channels 13–16 are **hard passthrough** (DSP skipped, not just “unity” in the MAT). See [`calibration_plugin/README.txt`](calibration_plugin/README.txt) for adding channels. |
 | [`panner_au/`](panner_au/) | `LevelPan714Plugin` | Mono → 7.1.4-style 12-channel panning (SMPTE layout). |
 
 Supporting MATLAB code (e.g. room correction helpers) may live under [`src/`](src/) and [`examples/`](examples/).
@@ -27,7 +27,7 @@ Install on macOS (Audio Unit):
 cp -R YourPlugin.component ~/Library/Audio/Plug-Ins/Components/
 ```
 
-**12-channel plugins:** `validateAudioPlugin` may warn that **AUv3** (`-auv3`) is aimed at stereo I/O. These projects usually build with **`-au`** (Audio Unit v2 style bundle). Whether a host exposes 12 channels depends on the host.
+**Multi-channel plugins:** `validateAudioPlugin` may warn that **AUv3** (`-auv3`) is aimed at stereo I/O. These projects usually build with **`-au`** (Audio Unit v2 style bundle). Whether a host exposes the full bus width (12 for the panner, 16 for calibration) depends on the host.
 
 ---
 
@@ -63,7 +63,7 @@ To change the underlying calibration, edit the source JSON and re-run **`exportC
 
 ### Build script
 
-**[`calibration_plugin/build_plugin.m`](calibration_plugin/build_plugin.m)** — if **`calibration_plugin.mat`** is missing, writes a **neutral** calibration (zero delay, unity gain, no EQ) so codegen can run; then **`generateAudioPlugin -au Calibration714Plugin`**. Output bundle: **`calibration_plugin/Calibration714Plugin.component`**.
+**[`calibration_plugin/build_plugin.m`](calibration_plugin/build_plugin.m)** — if **`calibration_plugin.mat`** is missing, writes a **neutral 16-channel** calibration so codegen can run; then **`generateAudioPlugin -au Calibration714Plugin`**. Output bundle: **`calibration_plugin/Calibration714Plugin.component`**. Plugin id **`CF16`** / bundle **`com.applied.calibration714x16`** avoids colliding with an older 12-channel build.
 
 From a shell:
 

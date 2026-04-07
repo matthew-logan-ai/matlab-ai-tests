@@ -1,10 +1,11 @@
 cd(fileparts(mfilename('fullpath')));
 addpath(pwd);
+nc = double(Calibration714Plugin.NumCh);
 if ~isfile('calibration_plugin.mat')
-    delaySamples = zeros(12, 1, 'single');
-    gainLinear = ones(12, 1, 'single');
-    sosStack = zeros(11, 6, 12, 'single');
-    nB = zeros(12, 1, 'uint32');
+    delaySamples = zeros(nc, 1, 'single');
+    gainLinear = ones(nc, 1, 'single');
+    sosStack = zeros(11, 6, nc, 'single');
+    nB = zeros(nc, 1, 'uint32');
     save('calibration_plugin.mat', 'delaySamples', 'gainLinear', 'sosStack', 'nB', '-v7');
     fprintf('Wrote neutral calibration_plugin.mat (export from JSON to replace)\n');
 else

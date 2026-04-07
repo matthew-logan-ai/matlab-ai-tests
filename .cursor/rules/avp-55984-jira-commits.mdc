@@ -1,0 +1,13 @@
+---
+description: Prepend JIRA AVP-55984 to git commit subjects in this repo (MATLAB ai-tests)
+alwaysApply: true
+---
+
+# JIRA prefix for commits (AVP-55984)
+
+For git commits in this repository while working on MATLAB Audio Toolbox plugins, calibration tooling, and related ai-tests work:
+
+- **Prepend the commit subject** with exactly: `AVP-55984 ` (trailing space after the ticket key) so JIRA can link the commit.
+- Use a clear summary after the prefix, e.g. `AVP-55984 Document JSON→MAT export and 16ch passthrough`.
+
+Body text can expand on the change; the linking token must appear at the start of the subject line.
