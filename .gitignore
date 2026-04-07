@@ -1,0 +1,22 @@
+# Audio Unit / MATLAB-generated plugin bundles
+*.component/
+
+# Panner AU output directory
+matlab/panner_au/build_au/
+
+# MATLAB Coder / plugin codegen artifacts
+**/slprj/
+**/codegen/
+matlab/calibration_plugin/audioplugin/
+matlab/panner_au/audioplugin/
+**/*.mex*
+**/*.mldatx
+
+# validateAudioPlugin leaves a testbench at repo root (optional)
+/testbench_*.m
+
+# Calibration .mat is produced by exportCalibrationMatFromJson / build_plugin
+matlab/calibration_plugin/calibration_plugin.mat
+
+# macOS
+.DS_Store
